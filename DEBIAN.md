@@ -89,7 +89,7 @@ submissions follow).
     No isolation, no reboot support, tests run as root. A test that only
     passes because it is root, or that leaves the system dirty, would not be
     caught here; Debian's infrastructure uses lxc/qemu testbeds.
-  - **The four packages are served to apt from a local repository** built
+  - **Only yojimbo’s three dependencies are served from a local repository** built
     from the freshly built `.debs`, because `libserialize-dev`,
     `libreliable-dev` and `libnetcode-dev` are not in the archive yet. So
     yojimbo's dependency chain is satisfied by our own artifacts, not by

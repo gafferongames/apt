@@ -68,25 +68,32 @@ echo "=== packages under test ==="
 ls -l "$BIN"
 echo
 
-# yojimbo Depends on libserialize-dev, libreliable-dev and libnetcode-dev,
-# none of which are in the Debian archive yet — that is what the ITPs are for.
-# Serving all four packages' .debs from a local apt repository is what lets apt
-# satisfy that chain inside a testbed that has never seen the other three. It
-# stands in for the archive the packages will live in once accepted; see the
-# coverage caveats in DEBIAN.md.
-cp "$BIN"/*.deb "$LOCAL_REPO/"
-(
-    cd "$LOCAL_REPO"
-    dpkg-scanpackages -m . > Packages
-    # Packages.gz and a Release file are not strictly needed for a flat
-    # [trusted=yes] repository, but without them apt probes for every
-    # compression variant in turn and fills the log with read errors.
-    gzip -9kf Packages
-    apt-ftparchive release . > Release
-)
-echo "deb [trusted=yes] file://$LOCAL_REPO ./" \
-    > /etc/apt/sources.list.d/mas-bandwidth-autopkgtest-local.list
-apt-get update
+# autopkgtest publishes the package under test from its .changes. Offering
+# that same version through apt as well requires a revert-capable testbed.
+# Only yojimbo needs sibling packages that are not in Debian yet.
+prepare_dependencies() {
+    local source=/etc/apt/sources.list.d/mas-bandwidth-autopkgtest-local.list
+    if [ "$1" != yojimbo ]; then
+        if [ -f "$source" ]; then
+            rm -f "$source"
+            apt-get update
+        fi
+        return
+    fi
+    cp "$BIN"/{libserialize-dev,libreliable-dev,libnetcode-dev}_*.deb "$LOCAL_REPO/"
+    (
+        cd "$LOCAL_REPO"
+        dpkg-scanpackages -m . > Packages
+        # Packages.gz and a Release file are not strictly needed for a flat
+        # [trusted=yes] repository, but without them apt probes for every
+        # compression variant in turn and fills the log with read errors.
+        gzip -9kf Packages
+        apt-ftparchive release . > Release
+    )
+    echo "deb [trusted=yes] file://$LOCAL_REPO ./" \
+        > "$source"
+    apt-get update
+}
 
 # autopkgtest(1) EXIT STATUS. Only 0 is a pass here: a skipped test has not
 # run, and "no tests" means debian/tests/ went missing, both of which are the
@@ -108,6 +115,7 @@ describe_rc() {
 
 failed=()
 for name in "${PACKAGES[@]}"; do
+    prepare_dependencies "$name"
     changes=("$BIN/${name}_"*.changes)
     [ "${#changes[@]}" -eq 1 ] && [ -f "${changes[0]}" ] || {
         echo "error: expected exactly one .changes for $name in $BIN," \
